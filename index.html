@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ring Fit Quick Play — Routine Builder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html { scroll-behavior: smooth; }
+    body { -webkit-tap-highlight-color: transparent; }
+    .fade-in { animation: fadeIn .25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+    <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+      <div>
+        <h1 class="text-lg font-extrabold tracking-tight">Ring Fit <span class="text-orange-400">Quick Play</span></h1>
+        <p class="text-xs text-slate-400">Preview the 15 sets &amp; build today's workout</p>
+      </div>
+      <div id="headerBadge" class="rounded-full bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300">0 sets</div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-5xl space-y-10 px-4 py-6 pb-28">
+
+    <!-- Step 1: pick sets -->
+    <section>
+      <div class="mb-3 flex items-baseline justify-between">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400">1 &middot; Pick your sets</h2>
+        <button id="selectAllBtn" class="text-xs font-semibold text-orange-400 hover:text-orange-300">Select all</button>
+      </div>
+      <div id="setGrid" class="grid grid-cols-2 gap-3 sm:grid-cols-3"></div>
+    </section>
+
+    <!-- Step 2: preview -->
+    <section>
+      <div class="mb-3">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400">2 &middot; Set preview</h2>
+      </div>
+      <div id="previewBox" class="fade-in rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <p class="text-sm text-slate-500">Tap any set above to see its exercises.</p>
+      </div>
+    </section>
+
+    <!-- Step 3: workout summary -->
+    <section id="summarySection" class="hidden">
+      <div class="mb-3 flex items-baseline justify-between">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400">3 &middot; Today's workout</h2>
+        <span class="text-xs text-slate-500">Highlighted = hit by 2+ selected sets</span>
+      </div>
+      <div id="summaryBox" class="fade-in space-y-4"></div>
+    </section>
+
+  </main>
+
+  <!-- Bottom bar -->
+  <div class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-800 bg-slate-950/95 backdrop-blur">
+    <div class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+      <div id="bottomInfo" class="text-sm text-slate-400">No sets selected yet</div>
+      <button id="clearBtn" class="rounded-full bg-slate-800 px-4 py-2 text-sm font-semibold text-slate-300 disabled:opacity-40" disabled>Clear</button>
+    </div>
+  </div>
+
+  <script>
+  /* =========================================================
+     DATA — edit this block to change sets, exercises, images
+     ========================================================= */
+  const DATA = {
+    // Local copies of the images (downloaded into ./img)
+    imgLocalBase: "img/",
+    // Nintendo originals (fallback if a local copy is missing)
+    imgNintendoBase: "https://www.nintendo.com/my/switch/al3p/assets/img/custom/model/",
+    // The 15 Quick Play sets (display order)
+    sets: [
+      "Aerobic","Core","Trapezius","Lower Body","Stamina","Flexibility",
+      "Chest","Glutes","Upper Arms","Waist","Legs","Abs","Posture","Shoulders","Back"
+    ],
+    // Every Quick Play exercise.
+    // code    = image filename (code.png in ./img, same name on Nintendo's CDN)
+    // targets = body parts this exercise works; an exercise belongs to a set
+    //           when its targets include that set's name (same logic as the
+    //           effect_1..15 filters on Nintendo's page).
+    exercises: [
+      { code:"bp",     name:"Back Press",                 targets:["Upper Arms","Posture","Trapezius"] },
+      { code:"up",     name:"Overhead Press",             targets:["Upper Arms","Chest"] },
+      { code:"unp",    name:"Front Press",                targets:["Chest"] },
+      { code:"rbp",    name:"Bow Pull",                   targets:["Upper Arms","Trapezius","Core"] },
+      { code:"sp",     name:"Shoulder Press",             targets:["Shoulders"] },
+      { code:"tk",     name:"Tricep Kickback",            targets:["Upper Arms"] },
+      { code:"sq",     name:"Squat",                      targets:["Legs","Lower Body"] },
+      { code:"ws",     name:"Wide Squat",                 targets:["Lower Body","Glutes"] },
+      { code:"bs",     name:"Overhead Squat",             targets:["Glutes","Aerobic"] },
+      { code:"bsb",    name:"Overhead Side Bend",         targets:["Waist","Back"] },
+      { code:"bct",    name:"Overhead Lunge Twist",       targets:["Waist","Trapezius","Core"] },
+      { code:"bo",     name:"Pendulum Bend",              targets:["Waist","Core"] },
+      { code:"bm",     name:"Overhead Bend",              targets:["Back","Posture","Trapezius"] },
+      { code:"thp",    name:"Thigh Press",                targets:["Legs","Lower Body","Posture"] },
+      { code:"ktc",    name:"Knee-to-Chest",              targets:["Abs"] },
+      { code:"fopu",   name:"Seated Forward Press",       targets:["Flexibility"] },
+      { code:"hlp",    name:"Hip Lift",                   targets:["Legs","Glutes","Core","Back","Posture"] },
+      { code:"pla",    name:"Plank",                      targets:["Abs","Core","Back"] },
+      { code:"lr",     name:"Leg Raise",                  targets:["Abs"] },
+      { code:"olg",    name:"Open & Close Leg Raise",     targets:["Abs"] },
+      { code:"swtw",   name:"Standing Twist",             targets:["Waist","Aerobic"] },
+      { code:"bash",   name:"Overhead Hip Shake",         targets:["Waist","Aerobic","Posture"] },
+      { code:"batw",   name:"Overhead Arm Twist",         targets:["Upper Arms"] },
+      { code:"baar",   name:"Overhead Arm Spin",          targets:["Upper Arms","Shoulders","Posture"] },
+      { code:"twab",   name:"Russian Twist",              targets:["Waist","Core"] },
+      { code:"alt",    name:"Flutter Kick",               targets:["Abs","Legs"] },
+      { code:"riup",   name:"Seated Ring Raise",          targets:["Abs","Core"] },
+      { code:"mocl",   name:"Mountain Climber",           targets:["Legs","Glutes","Aerobic","Stamina"] },
+      { code:"scle",   name:"Leg Scissors",               targets:["Abs","Legs","Aerobic","Stamina"] },
+      { code:"knup",   name:"Knee Lift",                  targets:["Glutes","Legs","Aerobic","Core","Stamina"] },
+      { code:"stup",   name:"Side Step",                  targets:["Upper Arms","Stamina","Aerobic"] },
+      { code:"uodoco", name:"Ring Raise Combo",           targets:["Stamina","Aerobic"] },
+      { code:"knupco", name:"Knee-Lift Combo",            targets:["Legs","Stamina","Lower Body"] },
+      { code:"yoch",   name:"Chair Pose",                 targets:["Lower Body","Glutes","Back","Chest","Trapezius"] },
+      { code:"yota",   name:"Tree Pose",                  targets:["Waist","Lower Body","Posture"] },
+      { code:"yocht",  name:"Hinge Pose",                 targets:["Shoulders"] },
+      { code:"yoneta", name:"Revolved Crescent Lunge Pose",targets:["Waist","Chest","Core","Flexibility"] },
+      { code:"yoeione",name:"Warrior I Pose",             targets:["Flexibility","Shoulders","Posture"] },
+      { code:"yoeitw", name:"Warrior II Pose",            targets:["Chest","Upper Arms","Shoulders"] },
+      { code:"yoeith", name:"Warrior III Pose",           targets:["Glutes","Core","Back","Lower Body","Trapezius"] },
+      { code:"yoog",  name:"Fan Pose",                   targets:["Waist","Flexibility","Shoulders"] },
+      { code:"yohu",   name:"Boat Pose",                  targets:["Abs","Trapezius"] },
+      { code:"yoor",   name:"Standing Forward Fold",      targets:["Shoulders","Flexibility"] }
+    ]
+  };
+
+  /* ================= app ================= */
+  const state = { selected: new Set(), previewSet: null };
+
+  const $ = (id) => document.getElementById(id);
+  const setExercises = (name) => DATA.exercises.filter(e => e.targets.includes(name));
+  const setParts = (name) => [...new Set(setExercises(name).flatMap(e => e.targets))];
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+  // --- image fallback chain: local -> Nintendo -> SVG placeholder ---
+  function placeholder(name) {
+    const words = String(name).split(/\s+/);
+    const lines = [];
+    let cur = "";
+    for (const w of words) {
+      if ((cur + " " + w).trim().length > 16) { if (cur) lines.push(cur); cur = w; }
+      else cur = (cur + " " + w).trim();
+    }
+    if (cur) lines.push(cur);
+    const lh = 24, y0 = 150 - (lines.length - 1) * lh / 2;
+    const text = lines.map((l, i) =>
+      `<text x="200" y="${y0 + i * lh}" font-family="system-ui,sans-serif" font-size="20" font-weight="600" fill="#cbd5e1" text-anchor="middle">${esc(l)}</text>`
+    ).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1e293b"/><rect x="1.5" y="1.5" width="397" height="297" fill="none" stroke="#334155" stroke-width="3"/>${text}</svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function wireImages(root) {
+    root.querySelectorAll("img[data-code]").forEach(img => {
+      const { code, name } = img.dataset;
+      img.onerror = function () {
+        if (this.dataset.fb === "0") { this.dataset.fb = "1"; this.src = DATA.imgNintendoBase + code + ".png"; }
+        else if (this.dataset.fb === "1") { this.dataset.fb = "2"; this.src = placeholder(name); }
+      };
+      img.src = DATA.imgLocalBase + code + ".png";
+    });
+  }
+
+  // --- rendering ---
+  function renderSets() {
+    $("setGrid").innerHTML = DATA.sets.map(name => {
+      const sel = state.selected.has(name);
+      const n = setExercises(name).length;
+      return `<button data-set="${esc(name)}" aria-pressed="${sel}"
+        class="relative rounded-2xl border p-3 text-left transition active:scale-[.97] ${
+          sel ? "border-orange-500 bg-orange-500/10" : "border-slate-800 bg-slate-900 hover:border-slate-600"}">
+        <span class="absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+          sel ? "bg-orange-500 text-slate-950" : "bg-slate-800 text-slate-500"}">${sel ? "✓" : ""}</span>
+        <span class="block pr-6 text-sm font-bold leading-tight">${esc(name)}</span>
+        <span class="mt-1 block text-xs text-slate-400">${n} exercise${n === 1 ? "" : "s"}</span>
+      </button>`;
+    }).join("");
+  }
+
+  function renderPreview() {
+    const box = $("previewBox");
+    const name = state.previewSet;
+    if (!name) {
+      box.innerHTML = `<p class="text-sm text-slate-500">Tap any set above to see its exercises.</p>`;
+      return;
+    }
+    const exs = setExercises(name);
+    const sel = state.selected.has(name);
+    box.innerHTML = `
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <span class="text-base font-bold">${esc(name)}</span>
+          <span class="ml-2 text-xs text-slate-400">${exs.length} exercises</span>
+        </div>
+        <span class="rounded-full px-3 py-1 text-xs font-semibold ${sel ? "bg-orange-500/15 text-orange-300" : "bg-slate-800 text-slate-400"}">
+          ${sel ? "✓ In workout" : "Not in workout"}
+        </span>
+      </div>
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        ${exs.map(e => `
+          <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+            <div class="aspect-[4/5] bg-slate-800">
+              <img data-code="${esc(e.code)}" data-name="${esc(e.name)}" data-fb="0" loading="lazy"
+                   class="h-full w-full object-cover" alt="${esc(e.name)}">
+            </div>
+            <div class="p-2.5">
+              <div class="text-[13px] font-semibold leading-tight">${esc(e.name)}</div>
+              <div class="mt-1.5 flex flex-wrap gap-1">
+                ${e.targets.map(t => `<span class="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-300">${esc(t)}</span>`).join("")}
+              </div>
+            </div>
+          </div>`).join("")}
+      </div>`;
+    wireImages(box);
+  }
+
+  function renderSummary() {
+    const section = $("summarySection"), box = $("summaryBox");
+    const selected = [...state.selected];
+    if (!selected.length) { section.classList.add("hidden"); return; }
+    section.classList.remove("hidden");
+
+    // part -> sets that hit it
+    const partSets = {};
+    for (const s of selected) for (const p of setParts(s)) (partSets[p] ??= new Set()).add(s);
+    const parts = Object.entries(partSets)
+      .map(([p, sets]) => ({ p, n: sets.size, sets: [...sets] }))
+      .sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
+
+    box.innerHTML = `
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <div class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Selected sets</div>
+        <div class="flex flex-wrap gap-1.5">
+          ${selected.map(s => `<span class="rounded-full bg-orange-500/15 px-3 py-1 text-xs font-semibold text-orange-300">${esc(s)}</span>`).join("")}
+        </div>
+      </div>
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <div class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Body parts targeted</div>
+        <div class="space-y-2">
+          ${parts.map(({ p, n, sets }) => `
+            <div class="flex items-center gap-3 rounded-xl px-3 py-2 ${n >= 2 ? "bg-amber-500/10 ring-1 ring-amber-500/40" : "bg-slate-900"}">
+              <span class="flex-1 text-sm font-semibold">${esc(p)}</span>
+              <span class="text-[11px] text-slate-400">${sets.map(esc).join(", ")}</span>
+              <span class="rounded-full px-2 py-0.5 text-xs font-bold ${n >= 2 ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-300"}">×${n}</span>
+            </div>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  function renderBottom() {
+    const nSets = state.selected.size;
+    const nEx = [...state.selected].reduce((a, s) => a + setExercises(s).length, 0);
+    $("headerBadge").textContent = nSets ? `${nSets} set${nSets === 1 ? "" : "s"}` : "0 sets";
+    $("bottomInfo").innerHTML = nSets
+      ? `<span class="font-semibold text-slate-200">${nSets} set${nSets === 1 ? "" : "s"}</span> · ${nEx} exercises`
+      : "No sets selected yet";
+    $("clearBtn").disabled = !nSets;
+    $("selectAllBtn").textContent = nSets === DATA.sets.length ? "Select none" : "Select all";
+  }
+
+  function renderAll() { renderSets(); renderPreview(); renderSummary(); renderBottom(); }
+
+  // --- events ---
+  $("setGrid").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-set]");
+    if (!btn) return;
+    const name = btn.dataset.set;
+    state.selected.has(name) ? state.selected.delete(name) : state.selected.add(name);
+    state.previewSet = name;
+    renderAll();
+  });
+
+  $("selectAllBtn").addEventListener("click", () => {
+    state.selected = state.selected.size === DATA.sets.length ? new Set() : new Set(DATA.sets);
+    renderAll();
+  });
+
+  $("clearBtn").addEventListener("click", () => {
+    state.selected = new Set();
+    renderAll();
+  });
+
+  renderAll();
+  </script>
+</body>
+</html>
